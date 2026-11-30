@@ -62,7 +62,7 @@ export const CURRENCY_OPTIONS: CurrencyOption[] = [
 ];
 
 export const DEFAULT_BRANDING: GymBranding = {
-  gymName: 'IronPulse Gym',
+  gymName: 'Rana Fitness Gym',
   currency: 'INR',
 };
 
@@ -109,8 +109,13 @@ export function resolveGymBranding(raw: unknown): GymBranding {
       ? record.logoUrl.trim()
       : undefined;
 
+  const normalizedName =
+    !rawName || rawName.toLowerCase() === 'ironpulse gym'
+      ? DEFAULT_BRANDING.gymName
+      : rawName;
+
   const resolved: GymBranding = {
-    gymName: rawName || DEFAULT_BRANDING.gymName,
+    gymName: normalizedName,
     currency: validCurrency,
   };
   if (logoUrl) {
@@ -128,9 +133,6 @@ export function splitBrandWordmark(gymName: string): {
   trailing: string;
 } {
   const cleaned = gymName.trim() || DEFAULT_BRANDING.gymName;
-  if (cleaned.toLowerCase() === 'ironpulse gym') {
-    return { lead: 'IRON', accent: 'PULSE', trailing: 'GYM' };
-  }
   const words = cleaned.split(/\s+/);
   if (words.length === 1) {
     const word = words[0].toUpperCase();

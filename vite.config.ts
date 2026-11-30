@@ -10,6 +10,7 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
+    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     plugins: [
       react(),
       tailwindcss(),
@@ -24,10 +25,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'IronPulse Gym Manager',
-          short_name: 'IronPulse',
+          name: 'Rana Fitness Gym',
+          short_name: 'Rana Fitness',
           description:
-            'Gym client roster, revenue & fee summary, renewal tracking, custom branding, CSV import, and direct WhatsApp & email reminders.',
+            'Rana Fitness Gym client roster, revenue & fee summary, renewal tracking, custom branding, and direct WhatsApp & email reminders.',
           theme_color: '#090B0E',
           background_color: '#090B0E',
           display: 'standalone',

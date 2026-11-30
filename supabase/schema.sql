@@ -1,4 +1,4 @@
--- IronPulse Gym — Supabase Tables, Timestamps & Row Level Security (RLS)
+-- Rana Fitness Gym — Supabase Tables, Timestamps & Row Level Security (RLS)
 -- Copy and run this SQL once in your Supabase Dashboard -> SQL Editor.
 
 -- 1. Automatic updated_at trigger helper
@@ -46,7 +46,7 @@ create trigger trg_members_updated_at
 -- 3. Gym Branding table (each owner's custom gym name, logo, and currency)
 create table if not exists public.gym_branding (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  gym_name text not null default 'IronPulse Gym',
+  gym_name text not null default 'Rana Fitness Gym',
   logo_url text,
   currency text not null default 'INR',
   created_at timestamptz not null default now(),

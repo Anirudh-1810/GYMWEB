@@ -62,7 +62,7 @@ export function LoginPage({
 
     if (!isSupabaseConfigured || !supabase) {
       setErrorMessage(
-        'Supabase credentials are missing. Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.'
+        'Supabase credentials are missing in this build. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your Vercel Project Settings → Environment Variables (or local .env), then redeploy.'
       );
       return;
     }
@@ -148,8 +148,8 @@ export function LoginPage({
           <div className="flex items-center gap-2.5 min-w-0">
             <GymLogoMark className="h-8 w-8 shrink-0" />
             <span className="font-display text-xl sm:text-2xl font-bold tracking-wider text-slate-950 dark:text-[#F3F5F7] whitespace-nowrap">
-              IRON
-              <span className="text-lime-700 dark:text-[#C8FF00]">PULSE</span>{' '}
+              RANA{' '}
+              <span className="text-lime-700 dark:text-[#C8FF00]">FITNESS</span>{' '}
               <span className="text-slate-600 dark:text-slate-300">GYM</span>
             </span>
           </div>
@@ -181,7 +181,7 @@ export function LoginPage({
             {!imgFailed ? (
               <img
                 src={LOGIN_STUDIO_IMAGE}
-                alt="IronPulse strength studio"
+                alt="Rana Fitness Gym strength studio"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
@@ -204,7 +204,7 @@ export function LoginPage({
                   Owner Workspace
                 </p>
                 <p className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-white leading-tight">
-                  IRON<span className="text-[#C8FF00]">PULSE</span> GYM
+                  RANA <span className="text-[#C8FF00]">FITNESS</span> GYM
                 </p>
               </div>
             </div>
@@ -314,7 +314,7 @@ export function LoginPage({
       <footer className="border-t border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#0B0E13] py-5">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p className="text-xs text-slate-600 dark:text-[#8A97AB]">
-            IronPulse Gym · Secure owner workspace
+            Rana Fitness Gym · Secure owner workspace
           </p>
           <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-[#94A3B8]">
             Made by{' '}

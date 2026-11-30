@@ -26,7 +26,7 @@ import { MemberCard } from './components/MemberCard';
 import { MemberFormModal } from './components/MemberFormModal';
 import { MessageComposerModal } from './components/MessageComposerModal';
 import { MetricsStrip } from './components/MetricsStrip';
-import { MobileBottomNav } from './components/MobileBottomNav';
+import { AppSection, MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProfileMenu } from './components/ProfileMenu';
 import { QuickPayModal } from './components/QuickPayModal';
@@ -93,6 +93,7 @@ export default function App() {
   const [branding, setBranding] = useState<GymBranding>({ ...DEFAULT_BRANDING });
   const [members, setMembers] = useState<Member[]>([]);
 
+  const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [balanceOnly, setBalanceOnly] = useState(false);
@@ -276,7 +277,7 @@ export default function App() {
   useEffect(() => {
     document.title = session
       ? `${branding.gymName} — Gym Client Dashboard`
-      : 'IronPulse Gym — Owner Login';
+      : 'Rana Fitness Gym — Owner Login';
     const appleTitleMeta = document.querySelector(
       'meta[name="apple-mobile-web-app-title"]'
     );
@@ -285,7 +286,7 @@ export default function App() {
     }
   }, [branding.gymName, session]);
 
-  // Press "/" anywhere outside inputs to focus search quickly (authenticated view only)
+  // Press "/" anywhere outside inputs to jump to Members and focus search quickly
   useEffect(() => {
     if (!session) return;
     const handleGlobalKey = (event: KeyboardEvent) => {
@@ -300,7 +301,8 @@ export default function App() {
         document.activeElement?.tagName !== 'SELECT'
       ) {
         event.preventDefault();
-        searchInputRef.current?.focus();
+        setActiveSection('members');
+        window.setTimeout(() => searchInputRef.current?.focus(), 0);
       }
     };
     window.addEventListener('keydown', handleGlobalKey);
@@ -477,6 +479,7 @@ export default function App() {
       setMembers(nextMembers);
       syncMemberCreate(nextMembers, newMember);
       resetAllFilters();
+      setActiveSection('members');
       showToast(`Added ${newMember.name} to your roster`);
     }
     setIsFormOpen(false);
@@ -633,6 +636,7 @@ export default function App() {
             href="#top"
             onClick={(e) => {
               e.preventDefault();
+              setActiveSection('dashboard');
               resetAllFilters();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -649,37 +653,53 @@ export default function App() {
                 </span>
               </>
             ) : null}
+            {headerWordmark.trailing ? (
+              <span className="hidden sm:inline text-slate-700 dark:text-slate-300">
+                {' '}
+                {headerWordmark.trailing}
+              </span>
+            ) : null}
           </a>
 
-          {/* Zone 2: Clean single-line nav links */}
+          {/* Zone 2: Clean two-tab primary navigation (Dashboard & Members) */}
           <nav
-            aria-label="Primary roster views"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-8 text-sm font-medium"
           >
             {(
               [
-                { id: 'all', label: 'All Members' },
-                { id: 'active', label: 'Active' },
-                { id: 'expiring_soon', label: 'Expiring Soon' },
-                { id: 'expired', label: 'Expired' },
+                { id: 'dashboard', label: 'Dashboard' },
+                { id: 'members', label: 'Members' },
               ] as const
             ).map((item) => {
-              const isCurrent = statusFilter === item.id && !balanceOnly;
+              const isCurrent = activeSection === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isCurrent ? 'page' : undefined}
                   onClick={() => {
-                    setStatusFilter(item.id);
-                    setBalanceOnly(false);
+                    setActiveSection(item.id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
+                  className={`py-1.5 transition-colors whitespace-nowrap shrink-0 border-b-2 inline-flex items-center gap-2 ${
                     isCurrent
                       ? 'border-slate-950 text-slate-950 font-semibold dark:border-[#C8FF00] dark:text-[#F3F5F7]'
                       : 'border-transparent text-slate-600 hover:text-slate-950 dark:text-[#8A97AB] dark:hover:text-[#F3F5F7]'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === 'members' && (
+                    <span
+                      className={`font-mono text-xs tabular-nums ${
+                        isCurrent
+                          ? 'text-lime-700 dark:text-[#C8FF00]'
+                          : 'text-slate-500 dark:text-[#64748B]'
+                      }`}
+                    >
+                      {metrics.total}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -739,15 +759,6 @@ export default function App() {
         id="top"
         className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-10"
       >
-        {/* Gym Hero Section: Logo, Name, Signed-In Account, Settings & Sign Out */}
-        <GymHero
-          branding={branding}
-          todayDisplay={todayDisplay}
-          userInfo={userInfo}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          onSignOut={handleSignOut}
-        />
-
         {/* One-time Supabase SQL setup notice if tables haven't been created yet */}
         {schemaMissing && !dismissedSchemaNotice && (
           <div
@@ -776,31 +787,56 @@ export default function App() {
           </div>
         )}
 
-        {/* KPI Overview Strip */}
-        <MetricsStrip
-          metrics={metrics}
-          activeFilter={statusFilter}
-          onSelectFilter={(filter) => {
-            setStatusFilter(filter);
-            if (filter === 'all') setBalanceOnly(false);
-          }}
-        />
+        {activeSection === 'dashboard' ? (
+          <>
+            {/* Gym Hero Section: Logo, Name, Signed-In Account, Settings & Logout */}
+            <GymHero
+              branding={branding}
+              todayDisplay={todayDisplay}
+              userInfo={userInfo}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              onSignOut={handleSignOut}
+            />
 
-        {/* Revenue & Fee Summary + Plan & Payment Mode Breakdown */}
-        <RevenueSummary
-          summary={revenueSummary}
-          currency={branding.currency}
-          balanceOnly={balanceOnly}
-          paymentModeFilter={paymentModeFilter}
-          onToggleBalanceOnly={() => setBalanceOnly((prev) => !prev)}
-          onSelectPaymentMode={setPaymentModeFilter}
-        />
+            {/* KPI Overview Strip */}
+            <MetricsStrip
+              metrics={metrics}
+              activeFilter={statusFilter}
+              onSelectFilter={(filter) => {
+                setStatusFilter(filter);
+                if (filter === 'all') setBalanceOnly(false);
+                setActiveSection('members');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
 
-        {/* Search, Filter Tabs & Sort Toolbar */}
-        <section
-          aria-label="Search and filter members"
-          className="mt-5 sm:mt-6 flex flex-col gap-2.5 sm:gap-3 lg:flex-row lg:items-center lg:justify-between"
-        >
+            {/* Revenue & Fee Summary + Plan & Payment Mode Breakdown */}
+            <RevenueSummary
+              summary={revenueSummary}
+              currency={branding.currency}
+              balanceOnly={balanceOnly}
+              paymentModeFilter={paymentModeFilter}
+              onToggleBalanceOnly={() => {
+                setBalanceOnly((prev) => !prev);
+                setActiveSection('members');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSelectPaymentMode={(mode) => {
+                setPaymentModeFilter(mode);
+                if (mode !== 'all') {
+                  setActiveSection('members');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+            />
+          </>
+        ) : (
+          <>
+            {/* Search, Filter Tabs & Sort Toolbar */}
+            <section
+              aria-label="Search and filter members"
+              className="flex flex-col gap-2.5 sm:gap-3 lg:flex-row lg:items-center lg:justify-between"
+            >
           {/* Search Input */}
           <div className="flex items-center gap-2 flex-1 lg:max-w-md">
             <div className="relative flex-1 min-w-0">
@@ -1016,6 +1052,8 @@ export default function App() {
             ))}
           </section>
         )}
+          </>
+        )}
       </main>
 
       {/* Footer */}
@@ -1072,12 +1110,22 @@ export default function App() {
 
       {/* Mobile Ergonomic Bottom Nav */}
       <MobileBottomNav
+        activeSection={activeSection}
         activeFilter={statusFilter}
+        totalCount={metrics.total}
         expiringCount={metrics.expiringSoon}
-        expiredCount={metrics.expired}
-        onSelectFilter={(filter) => {
-          setStatusFilter(filter);
-          if (filter === 'all') setBalanceOnly(false);
+        onSelectSection={(section) => {
+          setActiveSection(section);
+          if (section === 'members' && statusFilter === 'expiring_soon') {
+            setStatusFilter('all');
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onSelectExpiring={() => {
+          setStatusFilter('expiring_soon');
+          setBalanceOnly(false);
+          setActiveSection('members');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onAddMember={openAddModal}
       />

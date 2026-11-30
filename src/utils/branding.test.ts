@@ -33,9 +33,10 @@ test('resolveGymBranding sanitizes invalid inputs and preserves valid branding',
 });
 
 test('splitBrandWordmark splits default and custom gym names cleanly', () => {
-  assert.deepEqual(splitBrandWordmark('IronPulse Gym'), {
-    lead: 'IRON',
-    accent: 'PULSE',
+  assert.equal(DEFAULT_BRANDING.gymName, 'Rana Fitness Gym');
+  assert.deepEqual(splitBrandWordmark('Rana Fitness Gym'), {
+    lead: 'RANA',
+    accent: 'FITNESS',
     trailing: 'GYM',
   });
   assert.deepEqual(splitBrandWordmark('Titan Athletics'), {
