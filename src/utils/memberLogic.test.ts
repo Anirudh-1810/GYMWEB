@@ -18,9 +18,12 @@ import {
   getMemberBalanceDue,
   getMemberInitials,
   getMessageTemplates,
+  getMonthlyFee,
+  getOverdueSummary,
   getPlanCycleDays,
   getPlanMonths,
   migrateStoredMember,
+  monthsToMembershipPlan,
   normalizeMembershipPlan,
   normalizePaymentMode,
   recordQuickPayment,
@@ -244,7 +247,9 @@ test('buildWhatsAppUrl, buildMailtoUrl, extendRenewalDate, formatRelativeRenewal
     buildMailtoUrl('marcus@gym.io', 'Hi', 'Body'),
     'mailto:marcus@gym.io?subject=Hi&body=Body'
   );
-  assert.equal(extendRenewalDate('2026-11-10', 1, REF_DATE), '2026-12-21');
+  // Continuous billing starts from the pending due date by default; 'today' starts fresh
+  assert.equal(extendRenewalDate('2026-11-10', 1, REF_DATE), '2026-12-10');
+  assert.equal(extendRenewalDate('2026-11-10', 1, REF_DATE, 'today'), '2026-12-21');
   assert.equal(formatRelativeRenewal('2026-11-21', 'expiring_soon', REF_DATE), 'Due today');
   assert.equal(getMemberInitials('Marcus Reyes'), 'MR');
   assert.equal(getPlanCycleDays('6 Months'), 180);
@@ -275,11 +280,11 @@ test('migrateStoredMember cleanly upgrades legacy localStorage records with paym
   assert.equal(migrated.email, undefined);
 });
 
-test('recordQuickPayment resets expired or active cycle, clears balance, and sorts funds by Cash/UPI', () => {
-  // Expired member with partial balance (due Nov 16, ref date Nov 21) -> paid via UPI (+1 month)
+test('recordQuickPayment counts continuously from pending due date, clears balance, and sorts funds by Cash/UPI', () => {
+  // Expired member with partial balance (due Nov 17, ref date Nov 21) -> paid via UPI (+1 month from pending due date)
   const renewedExpired = recordQuickPayment(SAMPLE_MEMBERS[1], 'UPI', 1, REF_DATE);
   assert.equal(renewedExpired.paidDate, '2026-11-21');
-  assert.equal(renewedExpired.renewalDate, '2026-12-21');
+  assert.equal(renewedExpired.renewalDate, '2026-12-17');
   assert.equal(renewedExpired.paymentMode, 'UPI');
   assert.equal(renewedExpired.amountPaid, renewedExpired.fees);
   assert.equal(renewedExpired.manualStatus, 'active');
@@ -299,4 +304,68 @@ test('recordQuickPayment resets expired or active cycle, clears balance, and sor
   const upiMode = summary.byPaymentMode.find((m) => m.mode === 'UPI');
   assert.equal(cashMode?.collected, 4000);
   assert.equal(upiMode?.collected, 1500);
+});
+
+test('multi-month plan derives monthly fee, calculates exact pending overdue months, and starts renewal from pending day', () => {
+  const NOV_30 = new Date(2026, 10, 30); // Nov 30, 2026
+  const member3Mo: Member = {
+    id: 'm-3mo',
+    name: 'Vikram Singh',
+    phone: '+91 98765 11111',
+    plan: '3 Months',
+    fees: 3000, // 1000/month
+    amountPaid: 3000,
+    paymentMode: 'UPI',
+    manualStatus: 'active',
+    paidDate: '2026-07-30', // Paid 4 months ago
+    renewalDate: '2026-10-30', // Due 1 month ago -> 1 month pending
+    joinedDate: '2026-07-30',
+  };
+
+  assert.equal(getMonthlyFee(member3Mo), 1000);
+  assert.equal(monthsToMembershipPlan(1), '1 Month');
+  assert.equal(monthsToMembershipPlan(2), '2 Months');
+  assert.equal(monthsToMembershipPlan(3), '3 Months');
+
+  // 1 month overdue -> pending amount is 1000 (not full 3000!)
+  const overdue1 = getOverdueSummary(member3Mo, NOV_30);
+  assert.equal(overdue1.isOverdue, true);
+  assert.equal(overdue1.overdueDays, 31);
+  assert.equal(overdue1.overdueMonths, 1);
+  assert.equal(overdue1.monthlyFee, 1000);
+  assert.equal(overdue1.pendingAmount, 1000);
+
+  const revBefore = computeRevenueSummary([member3Mo], NOV_30);
+  assert.equal(revBefore.overdueRenewalTotal, 1000);
+  assert.equal(revBefore.pendingAndOverdueTotal, 1000);
+
+  // Paying 1 pending month (1000) starts from Oct 30 -> Next Due is Nov 30 (Due today!)
+  const paidPending1Mo = recordQuickPayment(member3Mo, 'Cash', 1, NOV_30, 'due_date');
+  assert.equal(paidPending1Mo.paidDate, '2026-11-30');
+  assert.equal(paidPending1Mo.renewalDate, '2026-11-30');
+  assert.equal(paidPending1Mo.fees, 1000);
+  assert.equal(paidPending1Mo.amountPaid, 1000);
+  assert.equal(paidPending1Mo.plan, '1 Month');
+  assert.equal(getMonthlyFee(paidPending1Mo), 1000);
+  assert.equal(computeMemberStatus(paidPending1Mo, NOV_30), 'expiring_soon');
+  assert.equal(formatRelativeRenewal(paidPending1Mo.renewalDate, 'expiring_soon', NOV_30), 'Due today');
+
+  // Paying full 3 months (3000) from pending day Oct 30 -> Jan 30, 2027 (3 months total, NOT 4 months Feb 28!)
+  const paidFull3Mo = recordQuickPayment(member3Mo, 'UPI', 3, NOV_30, 'due_date');
+  assert.equal(paidFull3Mo.renewalDate, '2027-01-30');
+  assert.equal(paidFull3Mo.fees, 3000);
+  assert.equal(paidFull3Mo.amountPaid, 3000);
+  assert.equal(paidFull3Mo.plan, '3 Months');
+
+  // Explicit 'today' override starts fresh from Nov 30 -> Feb 28, 2027
+  const paidFreshToday = recordQuickPayment(member3Mo, 'UPI', 3, NOV_30, 'today');
+  assert.equal(paidFreshToday.renewalDate, '2027-02-28');
+
+  // 2 months overdue (due Sep 30, today Nov 30) -> 2 months pending = 2000
+  const overdue2 = getOverdueSummary(
+    { ...member3Mo, renewalDate: '2026-09-30' },
+    NOV_30
+  );
+  assert.equal(overdue2.overdueMonths, 2);
+  assert.equal(overdue2.pendingAmount, 2000);
 });

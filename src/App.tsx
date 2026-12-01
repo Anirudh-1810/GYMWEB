@@ -41,12 +41,12 @@ import {
   Member,
   MemberFormInput,
   PaymentMode,
+  RenewalStartMode,
   SortOption,
   StatusFilter,
   calculateRenewalFromPaidDate,
   computeDashboardMetrics,
   computeRevenueSummary,
-  extendRenewalDate,
   filterAndSortMembers,
   formatCurrency,
   formatDisplayDate,
@@ -486,17 +486,28 @@ export default function App() {
     setEditingMember(null);
   };
 
-  const handleQuickPay = (memberId: string, paymentMode: PaymentMode) => {
+  const handleQuickPay = (
+    memberId: string,
+    paymentMode: PaymentMode,
+    monthsToAdd: number,
+    startMode: RenewalStartMode
+  ) => {
     if (!userId) return;
     const target = members.find((m) => m.id === memberId);
     if (!target) return;
-    const updated = recordQuickPayment(target, paymentMode);
+    const updated = recordQuickPayment(
+      target,
+      paymentMode,
+      monthsToAdd,
+      new Date(),
+      startMode
+    );
     const nextMembers = members.map((m) => (m.id === memberId ? updated : m));
     setMembers(nextMembers);
     syncMemberUpdate(nextMembers, updated);
     setQuickPayMember(null);
     showToast(
-      `Marked ${target.name} paid via ${paymentMode} · Next due ${formatDisplayDate(updated.renewalDate)}`
+      `Collected ${formatCurrency(updated.amountPaid, branding.currency)} from ${target.name} via ${paymentMode} · Next due ${formatDisplayDate(updated.renewalDate)}`
     );
   };
 
@@ -504,21 +515,21 @@ export default function App() {
     if (!userId) return;
     const target = members.find((m) => m.id === memberId);
     if (!target) return;
-    const nextDate = extendRenewalDate(target.renewalDate, months);
-    const todayIso = toIsoDateString(new Date());
-    const updated: Member = {
-      ...target,
-      paidDate: todayIso,
-      renewalDate: nextDate,
-      amountPaid: target.fees,
-      manualStatus: 'active',
-    };
+    const updated = recordQuickPayment(
+      target,
+      target.paymentMode,
+      months,
+      new Date(),
+      'due_date'
+    );
     const nextMembers = members.map((m) => (m.id === memberId ? updated : m));
     setMembers(nextMembers);
     syncMemberUpdate(nextMembers, updated);
     setIsFormOpen(false);
     setEditingMember(null);
-    showToast(`Renewed ${target.name} through ${formatDisplayDate(nextDate)}`);
+    showToast(
+      `Renewed ${target.name} (${formatCurrency(updated.amountPaid, branding.currency)}) · Next due ${formatDisplayDate(updated.renewalDate)}`
+    );
   };
 
   const handleSettleBalance = (memberId: string) => {

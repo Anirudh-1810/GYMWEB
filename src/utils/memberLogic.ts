@@ -17,6 +17,16 @@ export type StatusFilter = 'all' | ComputedStatus;
 
 export type SortOption = 'renewal_soonest' | 'name_asc' | 'newest_added';
 
+export type RenewalStartMode = 'due_date' | 'today';
+
+export interface OverdueSummary {
+  isOverdue: boolean;
+  overdueDays: number;
+  overdueMonths: number;
+  monthlyFee: number;
+  pendingAmount: number;
+}
+
 export interface Member {
   id: string;
   name: string;
@@ -125,6 +135,86 @@ export function getPlanMonths(plan: MembershipPlan): number {
     case '12 Months':
       return 12;
   }
+}
+
+/**
+ * Maps a positive month count to its matching standard MembershipPlan.
+ */
+export function monthsToMembershipPlan(months: number): MembershipPlan {
+  const safe = Math.max(1, Math.round(months));
+  if (safe >= 12) return '12 Months';
+  if (safe >= 6) return '6 Months';
+  if (safe >= 3) return '3 Months';
+  if (safe === 2) return '2 Months';
+  return '1 Month';
+}
+
+/**
+ * Derives the per-month fee from a member's plan duration and total fee
+ * (e.g. 3 Months @ 3000 -> 1000/month).
+ */
+export function getMonthlyFee(
+  member: Pick<Member, 'fees' | 'plan'>
+): number {
+  const fees = Number.isFinite(member.fees) ? Math.max(0, member.fees) : 0;
+  if (fees === 0) return 0;
+  const planMonths = getPlanMonths(member.plan);
+  return Math.max(1, Math.round(fees / planMonths));
+}
+
+/**
+ * Calculates how many calendar months and prorated fees are currently overdue
+ * based on the member's pending due date and per-month rate.
+ */
+export function getOverdueSummary(
+  member: Pick<Member, 'fees' | 'plan' | 'renewalDate' | 'manualStatus'>,
+  referenceDate: Date = new Date()
+): OverdueSummary {
+  const monthlyFee = getMonthlyFee(member);
+  if (member.manualStatus === 'paused') {
+    return {
+      isOverdue: false,
+      overdueDays: 0,
+      overdueMonths: 0,
+      monthlyFee,
+      pendingAmount: 0,
+    };
+  }
+
+  const days = getDaysUntilRenewal(member.renewalDate, referenceDate);
+  if (days >= 0) {
+    return {
+      isOverdue: false,
+      overdueDays: 0,
+      overdueMonths: 0,
+      monthlyFee,
+      pendingAmount: 0,
+    };
+  }
+
+  const todayIso = toIsoDateString(referenceDate);
+  let overdueMonths = 1;
+  while (overdueMonths < 24) {
+    const projected = addMonthsToIsoDate(member.renewalDate, overdueMonths);
+    if (!projected || projected >= todayIso) {
+      break;
+    }
+    overdueMonths += 1;
+  }
+
+  const planMonths = getPlanMonths(member.plan);
+  const pendingAmount =
+    overdueMonths === planMonths
+      ? Math.max(0, Math.round(member.fees))
+      : monthlyFee * overdueMonths;
+
+  return {
+    isOverdue: true,
+    overdueDays: Math.abs(days),
+    overdueMonths,
+    monthlyFee,
+    pendingAmount,
+  };
 }
 
 /**
@@ -509,7 +599,8 @@ export function computeRevenueSummary(
     }
 
     if (status === 'expired') {
-      overdueRenewalTotal += fees;
+      const overdue = getOverdueSummary(member, referenceDate);
+      overdueRenewalTotal += overdue.pendingAmount;
       overdueRenewalCount += 1;
     }
 
@@ -729,13 +820,15 @@ export function buildMailtoUrl(
 
 /**
  * Extends a renewal date by the given number of months.
- * If the membership is already expired, extends from referenceDate so the
- * member gets full remaining time starting today.
+ * By default ('due_date'), always counts continuously from currentRenewalDate
+ * so overdue/pending days are never skipped for free.
+ * Pass startMode = 'today' only when intentionally resetting a fresh cycle today.
  */
 export function extendRenewalDate(
   currentRenewalDate: string,
   monthsToAdd: number,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  startMode: RenewalStartMode = 'due_date'
 ): string {
   const parsedCurrent = parseIsoDate(currentRenewalDate);
   const todayLocal = new Date(
@@ -745,7 +838,7 @@ export function extendRenewalDate(
   );
 
   const baseDate =
-    parsedCurrent && parsedCurrent.getTime() >= todayLocal.getTime()
+    startMode === 'due_date' && parsedCurrent
       ? toIsoDateString(parsedCurrent)
       : toIsoDateString(todayLocal);
 
@@ -753,31 +846,46 @@ export function extendRenewalDate(
 }
 
 /**
- * Records a quick fee payment for a member, resetting Paid Date to today,
- * extending the Due Date by monthsToAdd (defaulting to the member's plan
- * duration — 1 month for 1-Month plans), clearing any unpaid balance,
- * activating the membership, and sorting the payment into Cash, UPI, or Card.
+ * Records a quick fee payment for a member:
+ * - Sets Paid Date to today and clears any partial balance.
+ * - Counts the new cycle continuously from the member's pending due date by default
+ *   ('due_date'), preventing missed months from being given away free.
+ * - Calculates the exact prorated amount when paying fewer/more months than the
+ *   previous plan (e.g., 1 pending month = ₹1,000 on a 3-Month ₹3,000 plan).
  */
 export function recordQuickPayment(
   member: Member,
   paymentMode: PaymentMode,
   monthsToAdd: number = getPlanMonths(member.plan),
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  startMode: RenewalStartMode = 'due_date'
 ): Member {
   const todayIso = toIsoDateString(referenceDate);
+  const planMonths = getPlanMonths(member.plan);
   const safeMonths = Math.max(1, Math.round(monthsToAdd));
   const nextRenewalDate = extendRenewalDate(
     member.renewalDate,
     safeMonths,
-    referenceDate
+    referenceDate,
+    startMode
   );
+
+  const isSameDuration = safeMonths === planMonths;
+  const collectedAmount = isSameDuration
+    ? Math.max(0, Math.round(member.fees))
+    : Math.max(1, getMonthlyFee(member) * safeMonths);
+  const nextPlan = isSameDuration
+    ? member.plan
+    : monthsToMembershipPlan(safeMonths);
 
   return {
     ...member,
+    plan: nextPlan,
+    fees: collectedAmount,
     paidDate: todayIso,
     renewalDate: nextRenewalDate,
     paymentMode,
-    amountPaid: member.fees,
+    amountPaid: collectedAmount,
     manualStatus: 'active',
   };
 }

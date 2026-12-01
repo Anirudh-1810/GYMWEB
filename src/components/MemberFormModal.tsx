@@ -30,6 +30,7 @@ import {
   formatDisplayDate,
   getMemberBalanceDue,
   getMemberInitials,
+  getPlanMonths,
   toIsoDateString,
   validateMemberInput,
 } from '../utils/memberLogic';
@@ -781,12 +782,21 @@ export function MemberFormModal({
                 {/* Custom Fees + Paid Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="min-w-0">
-                    <label
-                      htmlFor="member-fees"
-                      className="block text-xs font-medium text-slate-800 dark:text-[#CBD5E1] mb-1.5"
-                    >
-                      Total Fees ({currencyOption.symbol.trim()})
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="member-fees"
+                        className="block text-xs font-medium text-slate-800 dark:text-[#CBD5E1]"
+                      >
+                        Total Fees ({currencyOption.symbol.trim()})
+                      </label>
+                      {getPlanMonths(plan) > 1 &&
+                        Number.isFinite(parsedFeesPreview) &&
+                        parsedFeesPreview > 0 && (
+                          <span className="font-mono text-[11px] font-semibold text-lime-800 dark:text-[#C8FF00] tabular-nums whitespace-nowrap">
+                            = {formatCurrency(Math.max(1, Math.round(parsedFeesPreview / getPlanMonths(plan))), currency)}/mo
+                          </span>
+                        )}
+                    </div>
                     <div className="relative">
                       <span
                         aria-hidden="true"

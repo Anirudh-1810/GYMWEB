@@ -21,6 +21,9 @@ import {
   formatRelativeRenewal,
   getMemberBalanceDue,
   getMemberInitials,
+  getMonthlyFee,
+  getOverdueSummary,
+  getPlanMonths,
   getStatusLabel,
 } from '../utils/memberLogic';
 
@@ -100,6 +103,9 @@ export function MemberCard({
   const renewalProgress = computeRenewalProgress(member);
   const initials = getMemberInitials(member.name);
   const balanceDue = getMemberBalanceDue(member);
+  const planMonths = getPlanMonths(member.plan);
+  const monthlyFee = getMonthlyFee(member);
+  const overdue = getOverdueSummary(member);
   const {
     textClass,
     dueDateClass,
@@ -142,21 +148,28 @@ export function MemberCard({
             <h3 className="mt-1.5 text-2xl sm:text-[26px] font-bold leading-tight text-slate-950 dark:text-[#F3F5F7] truncate tracking-tight">
               {member.name}
             </h3>
-            <div className="mt-1.5 flex items-baseline gap-2 min-w-0 flex-wrap">
+            <div className="mt-1.5 flex items-baseline gap-x-1.5 gap-y-0.5 min-w-0 flex-wrap">
               <span className="font-mono text-xl sm:text-[22px] font-bold leading-none tabular-nums text-lime-800 dark:text-[#C8FF00] whitespace-nowrap">
                 {formatCurrency(member.fees, currency)}
               </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
-                ·
+              <span className="inline-flex items-baseline gap-1.5 text-sm font-medium text-slate-600 dark:text-[#94A3B8] whitespace-nowrap">
+                <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
+                  ·
+                </span>
+                <span>
+                  {member.plan}
+                  {planMonths > 1 && (
+                    <span className="ml-1 font-mono text-xs text-slate-500 dark:text-[#7E8B9E]">
+                      ({formatCurrency(monthlyFee, currency)}/mo)
+                    </span>
+                  )}
+                </span>
               </span>
-              <span className="text-sm font-medium text-slate-600 dark:text-[#94A3B8] whitespace-nowrap">
-                {member.plan}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
-                ·
-              </span>
-              <span className="text-xs font-medium text-slate-500 dark:text-[#7E8B9E] whitespace-nowrap">
-                {member.paymentMode}
+              <span className="inline-flex items-baseline gap-1.5 text-xs font-medium text-slate-500 dark:text-[#7E8B9E] whitespace-nowrap">
+                <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
+                  ·
+                </span>
+                <span>{member.paymentMode}</span>
               </span>
             </div>
 
@@ -258,17 +271,28 @@ export function MemberCard({
             </div>
           </div>
 
-          <span
-            className={`text-xs sm:text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 pb-0.5 ${
-              status === 'expired'
-                ? 'text-rose-700 dark:text-rose-400'
-                : status === 'expiring_soon'
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-slate-700 dark:text-[#CBD5E1]'
-            }`}
-          >
-            {relativeRenewal}
-          </span>
+          <div className="text-right shrink-0 pb-0.5">
+            <span
+              className={`block text-xs sm:text-[13px] font-bold tabular-nums whitespace-nowrap ${
+                status === 'expired'
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : status === 'expiring_soon'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-slate-700 dark:text-[#CBD5E1]'
+              }`}
+            >
+              {relativeRenewal}
+            </span>
+            {overdue.isOverdue && (
+              <span
+                data-testid={`pending-overdue-${member.id}`}
+                className="block font-mono text-[11px] font-semibold text-rose-700/90 dark:text-rose-300/90 tabular-nums whitespace-nowrap"
+              >
+                {overdue.overdueMonths} mo pending ·{' '}
+                {formatCurrency(overdue.pendingAmount, currency)}
+              </span>
+            )}
+          </div>
         </div>
 
         <div
